@@ -201,19 +201,46 @@ while(defined(our $inrow = <>)){
     my @AS_detail=split(/@/, $ASevents);
     # print "@AS_detail\t$flag\n";
 
+    # 2026-12-31 Joy Ziteng https://github.com/dontkme/EANMD
+    # GH#3: when the AS events column of a row does not hold the three groups
+    # this code reads, every access below warned "Use of uninitialized value
+    # $AS_detail[N] in split" and the GTF still got a line of empty fields. Say
+    # what is wrong instead. -i selects that column, so a wrong -i is the usual
+    # cause, and it is now visible without turning warnings on.
+    if (@AS_detail < 3) {
+        warn "[-] Warning: line $. has " . scalar(@AS_detail)
+           . " AS event group(s) in column $as_no, expected 3: [$ASevents]\n"
+           . "    Check that -i $as_no is the AS events column of this file.\n";
+        next;
+    }
+
     ########
     # split AS_events
     ########
 
-    my @AS_name_a = split(/$sepchr/,$AS_detail[0]);
-    # print "$AS_name_a[0]\n";
-    my $Gene_name = $AS_name_a[0];
-    my @SE=split(/:/, $AS_detail[0]);
+    # Each group is "<gene name><sepchr><chromosome>:<start>:<end>:<strand>",
+    # so the name is what precedes the first separator and the coordinates are
+    # what follows it. Taking split()[0] for the name and $US[0] for the
+    # chromosome left the name on the chromosome as well: with the default
+    # "_chr" separator, "Flna_chrX:..." gave gene_name "Flna" (right) but put
+    # "Flna_chrX" in the sequence-name column.
+    my ($Gene_name, @AS_groups);
+    for my $group (@AS_detail) {
+        my $at = index($group, $sepchr);
+        if ($at >= 0) {
+            $Gene_name //= substr($group, 0, $at);
+            push @AS_groups, substr($group, $at + length($sepchr));
+        } else {
+            $Gene_name //= $group;
+            push @AS_groups, $group;
+        }
+    }
+    my @SE=split(/:/, $AS_groups[0]);
     my $SES=$SE[1];
     my $SEE=$SE[2];
     # print "@SE\n";
-    my @US=split(/:/, $AS_detail[1]);
-    my @DS=split(/:/, $AS_detail[2]);
+    my @US=split(/:/, $AS_groups[1]);
+    my @DS=split(/:/, $AS_groups[2]);
     # print "@DS\n";
     my $chr=$US[0];
     my $MP=$US[3];
